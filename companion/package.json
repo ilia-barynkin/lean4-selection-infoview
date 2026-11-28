@@ -2,7 +2,7 @@
     "name": "lean-selection-infoview",
     "displayName": "Lean Selection Infoview",
     "description": "Show Lean goals and messages for multiple selected lines in a companion view.",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "publisher": "lean-selection-tools",
     "license": "Apache-2.0",
     "engines": {

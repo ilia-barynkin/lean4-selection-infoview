@@ -22,6 +22,7 @@ function setupPanel(webview, extensionUri) {
         <div id="rows"></div>
         <button id="more" type="button" hidden>Show more lines</button>
     </main>
+    <footer><small>OpenAI Codex wrote all the code for this companion extension.</small></footer>
     <script nonce="${nonce}" src="${asset('panel.js')}"></script>
 </body>
 </html>`

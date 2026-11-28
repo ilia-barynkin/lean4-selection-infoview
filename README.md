@@ -1,24 +1,26 @@
 # Lean Selection Infoview
 
-Самостоятельное расширение для VS Code устанавливается рядом с официальным **Lean 4**. Выделите несколько строк в Lean-файле, чтобы увидеть результат каждой из них во вкладке **Lean Selection Infoview**. Она использует уже запущенный сервер Lean.
+**Lean Selection Infoview** is a VS Code extension that works alongside the official **Lean 4** extension. Select several lines in a Lean file to see the result for each line in a separate tab. Both extensions use the same Lean server.
 
-Для установки откройте **Extensions: Install from VSIX…** и выберите `lean-selection-infoview-0.1.0.vsix` из корня репозитория. Подробности есть в [руководстве дополнения](companion/README.md).
+Open the Command Palette, run **Extensions: Install from VSIX…**, and select `lean-selection-infoview-0.1.1.vsix` from the repository root. [Companion extension guide](companion/README.md)
 
-## Предыдущий прототип в штатной вкладке
+OpenAI Codex wrote all the code for this companion extension.
 
-Эта ветка добавляет построчный просмотр в штатный Lean Infoview. Выделите блок в файле Lean или поставьте курсоры на нескольких строках. Панель покажет состояние в конце каждой выбранной строки в порядке исходного кода. В доказательстве видны оставшиеся цели, а у команд `#eval` и `#check` — сообщения Lean. Обычный щелчок вернёт панель к текущей позиции. Карточки, которые вы закрепили вручную, останутся сверху.
+## Earlier prototype in the built-in Infoview
 
-Следующая команда из корня репозитория откроет пример в отдельном окне VS Code с собранным прототипом.
+The earlier prototype adds per-line results to the built-in Lean Infoview. Select a block of text or place cursors on several lines. The panel shows the state at the end of each selected line, in source order. For tactics, it shows the remaining goals. For `#eval` and `#check`, it shows Lean’s messages. Click once in the editor to return to the current cursor position. Cards you pinned manually stay at the top.
+
+To try the built prototype, run this command from the repository root. It opens the example in a new VS Code window.
 
 ```sh
 code --new-window --extensionDevelopmentPath="$PWD/vscode-lean4" "$PWD/examples/Selection.lean"
 ```
 
-Выделите две строки с `#eval` в примере. В первой карточке появится `42`, во второй — `[3, 2, 1]`. Затем выделите три строки от `intro hp` до `exact hp`, чтобы увидеть, как меняется цель доказательства. Если панель закрыта, откройте её командой `Lean 4: InfoView: Toggle InfoView` из палитры команд.
+Select the two `#eval` lines in the example. The first card shows `42` and the second shows `[3, 2, 1]`. Then select the three lines from `intro hp` through `exact hp` to follow the proof as its goals change. If the panel is closed, run **Lean 4: InfoView: Toggle InfoView** from the Command Palette.
 
-При большом выделении Infoview сначала откроет 32 карточки. Кнопка **Show more lines** покажет следующие строки.
+For large selections, the Infoview initially displays 32 cards. Choose **Show more lines** to see the next group.
 
-Для сборки из чистого клона нужны Node.js 24 и npm. Выполните `npm ci`, затем `npm run build`. Основа прототипа — версия `v0.0.242` расширения `leanprover/vscode-lean4`.
+To build the prototype from a fresh clone, use Node.js 24 and npm. Run `npm ci`, then `npm run build`. The prototype is based on `leanprover/vscode-lean4` version `v0.0.242`.
 
 ## Upstream extension
 

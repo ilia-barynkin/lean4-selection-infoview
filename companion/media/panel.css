@@ -10,6 +10,10 @@ body {
     color: var(--vscode-editor-foreground);
     font: var(--vscode-font-size) / 1.45 var(--vscode-font-family);
 }
+footer {
+    margin-top: 1.5em;
+    color: var(--muted);
+}
 header {
     display: flex;
     align-items: baseline;
