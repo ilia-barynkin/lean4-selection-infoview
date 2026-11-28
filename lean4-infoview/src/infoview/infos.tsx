@@ -1,3 +1,5 @@
+import type { CursorLocation } from '@leanprover/infoview-api'
+import { VscodeButton } from '@vscode-elements/react-elements'
 import * as React from 'react'
 import {
     DidChangeTextDocumentParams,
@@ -16,6 +18,21 @@ import {
     useEvent,
     useEventResult,
 } from './util'
+
+const selectionPageSize = 32
+
+function sameSelectedLines(a: CursorLocation, b: CursorLocation | undefined): boolean {
+    if (a === b) return true
+    const rows = a.selectionRows
+    const other = b?.selectionRows
+    return (
+        a.uri === b?.uri &&
+        !!rows &&
+        !!other &&
+        rows.length === other.length &&
+        rows.every((r, i) => r.line === other[i].line)
+    )
+}
 
 function isPinned(pinnedPositions: DocumentPosition[], pos: DocumentPosition): boolean {
     return pinnedPositions.some(p => DocumentPosition.isEqual(p, pos))
@@ -99,9 +116,17 @@ export function Infos() {
         [],
     )
 
-    const curPos: DocumentPosition | undefined = useEventResult(ec.events.changedCursorLocation, loc =>
-        loc ? { uri: loc.uri, ...loc.range.start } : undefined,
-    )
+    const location = useEventResult(ec.events.changedCursorLocation)
+    const rows = location?.selectionRows
+    const primary = rows?.find(row => row.line === location?.selectionPrimaryLine) ?? rows?.[0]
+    const curPos = location ? { uri: location.uri, ...(primary ?? location.range.start) } : undefined
+
+    const [expanded, setExpanded] = React.useState<{ location: CursorLocation; count: number }>()
+    if (expanded && !sameSelectedLines(expanded.location, location)) setExpanded(undefined)
+    const visibleRows = rows?.slice(0, expanded?.count ?? selectionPageSize) ?? []
+    const lastVisible = visibleRows.at(-1)
+    // The primary card always receives editor commands, even when its line is beyond the current page.
+    if (primary && lastVisible && primary.line > lastVisible.line) visibleRows[visibleRows.length - 1] = primary
 
     // Update pins on UI actions
     const pinKey = React.useRef<number>(0)
@@ -144,13 +169,37 @@ export function Infos() {
     )
 
     const infoProps: Keyed<InfoProps>[] = pinnedPositions.map(pos => ({ kind: 'pin', onPin: unpin, pos, key: pos.key }))
-    if (curPos) infoProps.push({ kind: 'cursor', onPin: pin, key: 'cursor', pos: curPos })
+    if (location && primary) {
+        for (const row of visibleRows) {
+            const isPrimary = row.line === primary.line
+            infoProps.push({
+                kind: isPrimary ? 'cursor' : 'selection',
+                onPin: pin,
+                key: isPrimary ? 'cursor' : `selection:${location.uri}:${row.line}`,
+                pos: { uri: location.uri, ...row },
+            })
+        }
+    } else if (curPos) {
+        infoProps.push({ kind: 'cursor', onPin: pin, key: 'cursor', pos: curPos })
+    }
 
     return (
         <div>
             {infoProps.map(ps => (
                 <Info {...ps} key={ps.key} />
             ))}
+            {location && rows && visibleRows.length < rows.length && (
+                <div className="mv2">
+                    <p>
+                        Showing {visibleRows.length} of {rows.length} selected lines.
+                    </p>
+                    <VscodeButton
+                        onClick={() => setExpanded({ location, count: visibleRows.length + selectionPageSize })}
+                    >
+                        Show more lines
+                    </VscodeButton>
+                </div>
+            )}
             {!curPos && <p>Click somewhere in the Lean file to enable the infoview.</p>}
         </div>
     )

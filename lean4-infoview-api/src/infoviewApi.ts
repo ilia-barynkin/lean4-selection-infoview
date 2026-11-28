@@ -2,6 +2,7 @@ import type {
     DocumentUri,
     InitializeResult,
     Location,
+    Position,
     ShowDocumentParams,
     TextDocumentPositionParams,
     WorkspaceEdit,
@@ -198,10 +199,18 @@ export interface ContextMenuAction {
     id: string
 }
 
+/** Cursor and optional per-line results for the current editor selection. */
+export interface CursorLocation extends Location {
+    /** Unique end-of-line positions in document order, present for selections spanning multiple lines. */
+    selectionRows?: Position[]
+    /** The displayed line corresponding to the active end of the primary selection. */
+    selectionPrimaryLine?: number
+}
+
 /** Interface the hosting editor uses to talk to the InfoView WebView. */
 export interface InfoviewApi {
     /** Must be called exactly once on initialization with the current cursor position. */
-    initialize(loc: Location): Promise<void>
+    initialize(loc: CursorLocation): Promise<void>
 
     /**
      * Must fire whenever the LSP client receives a notification with a `method`
@@ -223,8 +232,7 @@ export interface InfoviewApi {
      * `loc.range.start` must equal `loc.range.end`.
      */
     // TODO maybe change Location.Range to something aware of directionality (cursor at start/end of selection)
-    // TODO what to do when multiple cursors exist?
-    changedCursorLocation(loc?: Location): Promise<void>
+    changedCursorLocation(loc?: CursorLocation): Promise<void>
 
     /**
      * Must fire whenever the infoview configuration changes.

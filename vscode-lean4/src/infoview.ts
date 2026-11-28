@@ -1,4 +1,5 @@
 import {
+    CursorLocation,
     InfoviewApi,
     InfoviewConfig,
     LeanFileProgressParams,
@@ -57,6 +58,7 @@ import { ExtUri, parseExtUri, toExtUri } from './utils/exturi'
 import { lean, LeanEditor } from './utils/leanEditorProvider'
 import { logger } from './utils/logger'
 import { displayNotification } from './utils/notifs'
+import { selectedLinePositions } from './utils/selectedLinePositions'
 import { viewColumnOfActiveTextEditor, viewColumnOfInfoView } from './utils/viewColumn'
 
 const keepAlivePeriodMs = 10000
@@ -964,14 +966,21 @@ export class InfoProvider implements Disposable {
             .catch(() => {})
     }
 
-    private getLocation(leanEditor: LeanEditor): ls.Location | undefined {
-        const selection = leanEditor.editor.selection
+    private getLocation(leanEditor: LeanEditor): CursorLocation {
+        const { editor } = leanEditor
+        const selection = editor.document.validateRange(editor.selection)
+        // A document change can arrive before VS Code adjusts selections that used to extend past EOF.
+        const selections = editor.selections
+        const rows = selections.every(s => s.end.line < editor.document.lineCount)
+            ? selectedLinePositions(selections, line => editor.document.lineAt(line).range.end.character)
+            : undefined
         return {
             uri: leanEditor.documentExtUri.toString(),
             range: {
                 start: selection.start,
                 end: selection.end,
             },
+            ...rows,
         }
     }
 
@@ -980,7 +989,6 @@ export class InfoProvider implements Disposable {
         if (editor === undefined) {
             return
         }
-        const loc = this.getLocation(editor)
         const uri = editor.documentExtUri
         if (this.clientsFailed.size > 0 || this.workersFailed.size > 0) {
             const client = this.clientProvider.findClient(uri)
@@ -997,7 +1005,7 @@ export class InfoProvider implements Disposable {
                     // send stopped event
                     await this.webviewPanel?.api.serverStopped(reason)
                 } else {
-                    await this.updateStatus(loc)
+                    await this.updateStatus()
                 }
             } else {
                 logger.log(
@@ -1005,14 +1013,15 @@ export class InfoProvider implements Disposable {
                 )
             }
         } else {
-            await this.updateStatus(loc)
+            await this.updateStatus()
         }
     }
 
-    private async updateStatus(loc: ls.Location | undefined): Promise<void> {
+    private async updateStatus(): Promise<void> {
         await this.webviewPanel?.api.serverStopped(undefined) // clear any server stopped state
         await this.autoOpen()
-        await this.webviewPanel?.api.changedCursorLocation(loc)
+        const active = lean.activeLeanEditor
+        if (active) await this.webviewPanel?.api.changedCursorLocation(this.getLocation(active))
     }
 
     private async revealEditorSelection(uri: ExtUri, selection?: Range) {

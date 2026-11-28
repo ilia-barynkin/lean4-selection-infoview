@@ -132,17 +132,17 @@ suite('InfoView Test Suite', () => {
         await assertStringInInfoview(info, expectedEval)
 
         logger.log('Goto definition on versionString')
-        let editor = await waitForActiveEditor()
-
+        const editor = await waitForActiveEditor()
         await gotoDefinition(editor, 'versionString')
-        editor = await waitForActiveEditor('Meta.lean')
+        // The module defining versionString varies between Lean releases.
+        await waitForActiveEditor('.lean')
 
         logger.log('make sure pinned expression is still there')
         await assertStringInInfoview(info, expectedEval)
 
-        logger.log('Close meta.lean')
+        logger.log('Close the definition file')
         await closeActiveEditor()
-        editor = await waitForActiveEditor('Untitled-1')
+        await waitForActiveEditor('Untitled-1')
 
         logger.log('make sure pinned expression is still there')
         await assertStringInInfoview(info, expectedEval)

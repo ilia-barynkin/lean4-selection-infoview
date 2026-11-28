@@ -1,6 +1,5 @@
 import * as React from 'react'
 import fastIsEqual from 'react-fast-compare'
-import type { Location } from 'vscode-languageserver-protocol'
 
 import {
     getInteractiveDiagnostics,
@@ -37,7 +36,7 @@ import {
 } from './util'
 
 type InfoStatus = 'updating' | 'error' | 'ready'
-type InfoKind = 'cursor' | 'pin'
+type InfoKind = 'cursor' | 'selection' | 'pin'
 
 interface InfoPinnable {
     kind: InfoKind
@@ -338,6 +337,7 @@ function InfoDisplay(props0: InfoDisplayProps & InfoPinnable) {
     // If we are the cursor infoview, then we should subscribe to
     // some commands from the editor extension
     const isCursor = kind === 'cursor'
+    const isPinned = kind === 'pin'
     useEvent(
         ec.events.requestedAction,
         _ => {
@@ -377,21 +377,21 @@ function InfoDisplay(props0: InfoDisplayProps & InfoPinnable) {
     useEvent(
         ec.events.clickedContextMenu,
         _ => {
-            if (isCursor) {
+            if (!isPinned) {
                 onPin(pos)
             }
         },
-        [isCursor, onPin, pos],
+        [isPinned, onPin, pos],
         `pin:${id}`,
     )
     useEvent(
         ec.events.clickedContextMenu,
         _ => {
-            if (!isCursor) {
+            if (isPinned) {
                 onPin(pos)
             }
         },
-        [isCursor, onPin, pos],
+        [isPinned, onPin, pos],
         `unpin:${id}`,
     )
     useEvent(
@@ -405,9 +405,9 @@ function InfoDisplay(props0: InfoDisplayProps & InfoPinnable) {
     useEvent(ec.events.clickedContextMenu, async _ => void ec.revealPosition(pos), [pos], `goToPinnedLocation:${id}`)
 
     const pauseContext = isPaused ? { unpauseId: id } : { pauseId: id }
-    const pinContext = isCursor ? { pinId: id } : { unpinId: id }
+    const pinContext = isPinned ? { unpinId: id } : { pinId: id }
     const refreshContext = isPaused ? { refreshId: id } : {}
-    const goToPinnedLocationContext = !isCursor ? { goToPinnedLocationId: id } : {}
+    const goToPinnedLocationContext = isPinned ? { goToPinnedLocationId: id } : {}
 
     return (
         <RpcContext.Provider value={rpcSess}>
@@ -441,27 +441,7 @@ function InfoDisplay(props0: InfoDisplayProps & InfoPinnable) {
     )
 }
 
-/**
- * Note: in the cursor view, we have to keep the cursor position as part of the component state
- * to avoid flickering when the cursor moved. Otherwise, the component is re-initialised and the
- * goal states reset to `undefined` on cursor moves.
- */
 export type InfoProps = InfoPinnable & { pos: DocumentPosition }
-
-/** Fetches info from the server and renders an {@link InfoDisplay}. */
-export function Info(props: InfoProps) {
-    if (props.kind === 'cursor') return <InfoAtCursor {...props} />
-    else return <InfoAux {...props} pos={props.pos} />
-}
-
-function InfoAtCursor(props: InfoProps) {
-    const ec = React.useContext(EditorContext)
-    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-    const [curLoc, setCurLoc] = React.useState<Location>(ec.events.changedCursorLocation.current!)
-    useEvent(ec.events.changedCursorLocation, loc => loc && setCurLoc(loc), [])
-    const pos = { uri: curLoc.uri, ...curLoc.range.start }
-    return <InfoAux {...props} pos={pos} />
-}
 
 function useIsProcessingAt(p: DocumentPosition): boolean {
     const allProgress = React.useContext(ProgressContext)
@@ -470,7 +450,8 @@ function useIsProcessingAt(p: DocumentPosition): boolean {
     return processing.some(i => RangeHelpers.contains(i.range, p))
 }
 
-function InfoAux(props: InfoProps) {
+/** Fetches info from the server and renders an {@link InfoDisplay}. */
+export function Info(props: InfoProps) {
     const config = React.useContext(ConfigContext)
 
     const pos = props.pos
@@ -611,6 +592,7 @@ function InfoAux(props: InfoProps) {
     // but something happens that warrants a request for newer info, we cancel the old request
     // and schedule just the new one.
     const updaterTimeout = React.useRef<number>()
+    React.useEffect(() => () => window.clearTimeout(updaterTimeout.current), [])
     const clearUpdaterTimeout = () => {
         if (updaterTimeout.current) {
             window.clearTimeout(updaterTimeout.current)
