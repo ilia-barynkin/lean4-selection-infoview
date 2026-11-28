@@ -1,8 +1,8 @@
 {
     "name": "lean-selection-infoview",
     "displayName": "Lean Selection Infoview",
-    "description": "Show Lean goals and messages for multiple selected lines in a companion view.",
-    "version": "0.1.1",
+    "description": "Show Lean goals and messages for lines with multiple cursors in a companion view.",
+    "version": "0.2.0",
     "publisher": "lean-selection-tools",
     "license": "Apache-2.0",
     "engines": {
@@ -27,6 +27,19 @@
                 "command": "leanSelectionInfoview.show",
                 "title": "Show Selected Lines",
                 "category": "Lean Selection Infoview"
+            },
+            {
+                "command": "leanSelectionInfoview.toggle",
+                "title": "Toggle Automatic View",
+                "category": "Lean Selection Infoview"
+            }
+        ],
+        "keybindings": [
+            {
+                "command": "leanSelectionInfoview.toggle",
+                "key": "ctrl+k ctrl+shift+i",
+                "mac": "cmd+k cmd+shift+i",
+                "when": "editorTextFocus && editorLangId == lean4"
             }
         ]
     },

@@ -14,20 +14,27 @@ function documentWith(lines) {
     return { uri: 'untitled:Demo', lineCount: lines.length, lineAt: i => ({ text: lines[i] }) }
 }
 
-test('uses source order, UTF-16 columns and half-open ranges in either direction', () => {
+test('ignores a single multiline selection and multiple cursors on the same line', () => {
+    const document = { lineCount: 8, lineAt: () => assert.fail('unexpected line lookup') }
+    for (const selections of [[], [range(0, 6)], [range(0, 6, 2, true)], [range(4, 4, 2), range(0, 4, 3)]]) {
+        assert.deepEqual(selectedRows({ document, selections }), { positions: [], total: 0 })
+    }
+})
+
+test('uses only distinct active cursor lines in source order and measures UTF-16 line ends', () => {
     const document = documentWith(['𝔸', 'ab', 'c', '', 'last'])
-    const selections = [range(2, 4, 0, true), range(0), range(2), range(1, 3)]
+    const selections = [range(1, 4), range(0, 3, 1, true), range(2), range(0, 2, 1)]
     assert.deepEqual(selectedRows({ document, selections }), {
-        positions: [2, 2, 1, 0].map((character, line) => ({ line, character })),
-        total: 4,
-    })
-    assert.deepEqual(selectedRows({ document, selections: [range(0, 1), range(0)] }), {
-        positions: [],
-        total: 0,
+        positions: [
+            { line: 0, character: 2 },
+            { line: 2, character: 1 },
+            { line: 4, character: 4 },
+        ],
+        total: 3,
     })
 })
 
-test('clips outdated selections, counts overlapping blocks and reads only the current page', () => {
+test('clips outdated cursors and looks up only the visible page including the primary cursor', () => {
     const read = []
     const document = {
         lineCount: 300000,
@@ -36,9 +43,10 @@ test('clips outdated selections, counts overlapping blocks and reads only the cu
             return { text: 'a' }
         },
     }
-    const editor = { document, selections: [range(0, 999999), range(9, 300000)] }
+    const selections = [range(999999), ...Array.from({ length: 1000 }, (_, i) => range(i)), range(300000)]
+    const editor = { document, selections }
     const result = selectedRows(editor, 3)
-    assert.equal(result.total, 300000)
+    assert.equal(result.total, 1001)
     assert.deepEqual(read, [0, 1, 299999])
     assert.deepEqual(
         result.positions.map(p => p.line),
@@ -48,7 +56,7 @@ test('clips outdated selections, counts overlapping blocks and reads only the cu
 
 test('distinguishes solved goals, term types, Lean output and a failed request', async () => {
     const document = documentWith(['  intro h', '  exact h', '#check Nat', 'def x := 3', 'broken', ''])
-    const { positions } = selectedRows({ document, selections: [range(0, 5, 1)] })
+    const { positions } = selectedRows({ document, selections: Array.from({ length: 6 }, (_, i) => range(i)) })
     const diagnostics = [
         {
             range: range(2, 3),
@@ -88,7 +96,7 @@ test('distinguishes solved goals, term types, Lean output and a failed request',
 
 test('limits requests to four at a time and discards cancelled results', async () => {
     const document = documentWith(Array(64).fill('  exact h'))
-    const { positions } = selectedRows({ document, selections: [range(0, 64)] })
+    const { positions } = selectedRows({ document, selections: Array.from({ length: 64 }, (_, i) => range(i)) })
     const token = { isCancellationRequested: false }
     const pending = []
     const client = {

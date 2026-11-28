@@ -1,21 +1,21 @@
 const path = require('node:path')
 const vscode = require('vscode')
+const { createNativeStateReader } = require('./native-state')
 const { selectedRows, readRows } = require('./row-data')
 const { setupPanel } = require('./panel')
 
 const pageSize = 32
 
-function selectionKey(editor) {
-    const ranges = editor.selections.map(({ anchor, active }) =>
-        [anchor.line, anchor.character, active.line, active.character].join(','),
-    )
-    return editor.document.uri.toString() + '|' + ranges.join(';')
+function isNativeTab(tab) {
+    return tab.input instanceof vscode.TabInputWebview && tab.input.viewType === 'mainThreadWebview-lean4_infoview'
 }
 
 function activate(context) {
     let editor = vscode.window.activeTextEditor
     let provider
-    let providerError
+    let infoProvider
+    const nativeState = createNativeStateReader()
+    let enabled = context.workspaceState.get('enabled', true)
     let panel
     let model
     let timer
@@ -35,13 +35,7 @@ function activate(context) {
         const source = editor
         let preserveEditor = source === vscode.window.activeTextEditor
         const nativeGroup = vscode.window.tabGroups.all.find(
-            group =>
-                group.viewColumn !== source.viewColumn &&
-                group.tabs.some(
-                    tab =>
-                        tab.input instanceof vscode.TabInputWebview &&
-                        tab.input.viewType === 'mainThreadWebview-lean4_infoview',
-                ),
+            group => group.viewColumn !== source.viewColumn && group.tabs.some(isNativeTab),
         )
         const column = nativeGroup?.viewColumn ?? (source.viewColumn ?? vscode.ViewColumn.One) + 1
         const view = vscode.window.createWebviewPanel(
@@ -82,8 +76,7 @@ function activate(context) {
                 preserveEditor = false
             }
             if (message?.type === 'more' && model && limit < model.total) {
-                limit += pageSize
-                schedule(0)
+                schedule(0, 'more')
             }
         })
         setupPanel(view.webview, context.extensionUri)
@@ -101,44 +94,68 @@ function activate(context) {
         panel?.dispose()
     }
 
-    async function refresh() {
-        if (!editor || editor.document.isClosed || editor.document.languageId !== 'lean4') return clear()
-        const key = selectionKey(editor)
-        if (dismissed === key) return
-        const changed = key !== selection
-        if (changed) limit = pageSize
-        const { positions, total } = selectedRows(editor, limit)
-        if (total < 2) return clear()
-        selection = key
-        dismissed = undefined
-        const doc = editor.document
-        const file = path.basename(doc.fileName)
-        if (!panel) showPanel()
-        else if (changed && !panel.visible) panel.reveal(panel.viewColumn, true)
+    async function refresh(action) {
+        if (!infoProvider || !vscode.window.tabGroups.all.some(group => group.tabs.some(isNativeTab))) return
         const client = provider?.getActiveClient()
-        if (!client?.isRunning()) {
-            publish({ file, total, rows: [], status: providerError || 'Waiting for the Lean server…' })
-            return
-        }
+        if (!client?.isRunning()) return
+        const source = editor
+        const key = source && source.document.uri.toString() + '|' + source.selections.map(s => s.active.line).join(',')
+        if (dismissed && dismissed === key && action !== 'show') return
         const task = new vscode.CancellationTokenSource()
         request = task
+        // The stock InfoView keeps the cursor card's pause switch inside its webview.
+        // Recheck before each batch of requests and before publishing their results.
+        const canUpdate = async () => {
+            if (task.token.isCancellationRequested) return false
+            const running = await nativeState.isRunning(infoProvider)
+            if (task.token.isCancellationRequested) return false
+            if (!running || !client.isRunning()) {
+                task.cancel()
+                if (client.isRunning()) timer = setTimeout(() => schedule(0), 750)
+                return false
+            }
+            return true
+        }
         try {
-            if (changed || !model) publish({ file, total, rows: [], status: 'Checking selected lines…' })
+            if (!(await canUpdate())) return
+            if (!source || source.document.isClosed || source.document.languageId !== 'lean4') return clear()
+            const changed = key !== selection
+            const count = changed ? pageSize : limit + (action === 'more' ? pageSize : 0)
+            const { positions, total } = selectedRows(source, count)
+            if (total < 2) return clear()
+            const doc = source.document
             const diagnostics = client.getDiagnostics()?.get(doc.uri) || []
-            const rows = await readRows(client, doc, positions, diagnostics, task.token)
-            if (!task.token.isCancellationRequested) publish({ file, total, rows })
-        } catch (error) {
-            if (!task.token.isCancellationRequested)
-                publish({ file, total, rows: [], status: 'Lean: ' + (error?.message || String(error)) })
+            const guardedClient = {
+                async sendRequest(method, params, token) {
+                    if (await canUpdate()) return client.sendRequest(method, params, token)
+                },
+            }
+            const rows = await readRows(guardedClient, doc, positions, diagnostics, task.token)
+            if (!(await canUpdate())) return
+            selection = key
+            dismissed = undefined
+            limit = count
+            if (!panel) showPanel()
+            else if ((changed || action === 'show') && !panel.visible) panel.reveal(panel.viewColumn, true)
+            publish({ file: path.basename(doc.fileName), total, rows })
         } finally {
             if (request === task) request = undefined
             task.dispose()
         }
     }
 
-    function schedule(delay = 90) {
+    function schedule(delay = 90, action) {
         cancel()
-        if (!disposed) timer = setTimeout(() => void refresh(), delay)
+        if (!enabled || disposed) return
+        if (
+            !panel &&
+            (editor?.document.languageId !== 'lean4' ||
+                !editor.selections.some(s => s.active.line !== editor.selections[0].active.line))
+        ) {
+            dismissed = undefined
+            return
+        }
+        timer = setTimeout(() => void refresh(action), delay)
     }
 
     const clients = new Map()
@@ -181,20 +198,31 @@ function activate(context) {
                 schedule()
             }
         }),
+        vscode.window.tabGroups.onDidChangeTabs(({ opened, closed }) => {
+            if (closed.some(isNativeTab)) {
+                nativeState.reset()
+                cancel()
+                clear()
+            }
+            if (opened.some(isNativeTab)) schedule()
+        }),
+        vscode.commands.registerCommand('leanSelectionInfoview.toggle', async () => {
+            enabled = !enabled
+            cancel()
+            if (enabled) schedule(0)
+            else clear()
+            vscode.window.setStatusBarMessage('Lean Selection Infoview ' + (enabled ? 'enabled' : 'disabled'), 2000)
+            await context.workspaceState.update('enabled', enabled)
+        }),
         vscode.commands.registerCommand('leanSelectionInfoview.show', () => {
             editor = vscode.window.activeTextEditor ?? editor
-            if (editor?.document.languageId !== 'lean4' || selectedRows(editor, 1).total < 2) {
-                void vscode.window.showInformationMessage('Select at least two lines in a Lean file.')
-                return
-            }
-            dismissed = undefined
-            panel?.reveal(panel.viewColumn, true)
-            schedule(0)
+            schedule(0, 'show')
         }),
         {
             dispose() {
                 disposed = true
                 cancel()
+                nativeState.reset()
                 for (const client of clients.keys()) unwatchClient(client)
                 panel?.dispose()
             },
@@ -208,6 +236,7 @@ function activate(context) {
             const features = await api.lean4EnabledFeatures
             if (disposed) return
             provider = features.clientProvider
+            infoProvider = features.infoProvider
             for (const client of provider.getClients()) watchClient(client)
             subs.push(
                 provider.clientAdded(watchClient),
@@ -223,7 +252,7 @@ function activate(context) {
                 }),
             )
         } catch (error) {
-            providerError = 'Could not connect to the Lean 4 extension: ' + (error?.message || String(error))
+            console.warn('Lean Selection Infoview could not connect to Lean 4.', error)
         }
         schedule()
     }
