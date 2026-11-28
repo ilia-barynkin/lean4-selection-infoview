@@ -1,0 +1,36 @@
+{
+    "name": "lean-selection-infoview",
+    "displayName": "Lean Selection Infoview",
+    "description": "Show Lean goals and messages for multiple selected lines in a companion view.",
+    "version": "0.1.0",
+    "publisher": "lean-selection-tools",
+    "license": "Apache-2.0",
+    "engines": {
+        "vscode": "^1.75.0"
+    },
+    "categories": [
+        "Programming Languages"
+    ],
+    "extensionKind": [
+        "workspace"
+    ],
+    "extensionDependencies": [
+        "leanprover.lean4"
+    ],
+    "activationEvents": [
+        "onLanguage:lean4"
+    ],
+    "main": "./extension.js",
+    "contributes": {
+        "commands": [
+            {
+                "command": "leanSelectionInfoview.show",
+                "title": "Show Selected Lines",
+                "category": "Lean Selection Infoview"
+            }
+        ]
+    },
+    "scripts": {
+        "test": "node --test test/*.test.js"
+    }
+}
