@@ -2,7 +2,7 @@
 
 **Lean Selection Infoview** is a VS Code extension that works alongside the official **Lean 4** extension. Place cursors on two or more different lines in a Lean file to see their results in a separate tab. Pausing the cursor card in the built-in Infoview freezes the companion view.
 
-Open the Command Palette, run **Extensions: Install from VSIX…**, and select `lean-selection-infoview-0.2.0.vsix` from the repository root. [Companion extension guide](companion/README.md)
+Open the Command Palette, run **Extensions: Install from VSIX…**, and select `lean-selection-infoview-0.2.1.vsix` from the repository root. [Companion extension guide](companion/README.md)
 
 OpenAI Codex wrote all the code for this companion extension.
 

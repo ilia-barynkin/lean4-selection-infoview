@@ -164,7 +164,9 @@ function activate(context) {
         const update = () => {
             if (editor && provider.getActiveClient() === client) schedule()
         }
-        clients.set(client, [client.restarted(update), client.stopped(update), client.restartedWorker(update)])
+        const subscriptions = [client.restarted(update), client.stopped(update)]
+        if (client.restartedWorker) subscriptions.push(client.restartedWorker(update))
+        clients.set(client, subscriptions)
     }
     function unwatchClient(client) {
         for (const sub of clients.get(client) || []) sub.dispose()
@@ -244,8 +246,8 @@ function activate(context) {
                     unwatchClient(client)
                     schedule()
                 }),
-                provider.diagnosticsChanged(params => {
-                    if (matches(params.uri)) schedule()
+                provider.diagnosticsChanged(event => {
+                    if (matches((event.params ?? event).uri)) schedule()
                 }),
                 provider.progressChanged(([uri, processing]) => {
                     if (!processing.length && matches(uri)) schedule()

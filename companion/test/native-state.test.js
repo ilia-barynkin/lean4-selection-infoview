@@ -59,6 +59,17 @@ test('concurrent reads share a snapshot; the next read observes a new pause', as
     )
 })
 
+test('reads pause state through the v0.0.244 panel and handles a closed panel', async () => {
+    let html = live
+    const provider = { webviewPanel: { api: { getInfoviewHtml: () => html } } }
+    const reader = createNativeStateReader()
+    assert.equal(await reader.isRunning(provider), true)
+    html = paused
+    assert.equal(await reader.isRunning(provider), false)
+    provider.webviewPanel = undefined
+    assert.equal(await reader.isRunning(provider), false)
+})
+
 test('a hidden/unresponsive tab times out once and reset invalidates stale reads', async () => {
     let calls = 0
     let complete

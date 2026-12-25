@@ -29,7 +29,7 @@ function createNativeStateReader(timeoutMs = 500) {
     }
 
     function isRunning(provider) {
-        if (!provider || typeof provider.getHtmlContents !== 'function') return Promise.resolve(false)
+        if (!provider) return Promise.resolve(false)
         if (pending?.provider === provider) return pending.result
         reset()
 
@@ -57,7 +57,12 @@ function createNativeStateReader(timeoutMs = 500) {
             read.settle(value)
         }
         Promise.resolve()
-            .then(() => (pending === read ? provider.getHtmlContents() : undefined))
+            .then(() => {
+                if (pending !== read) return
+                if (typeof provider.getHtmlContents === 'function') return provider.getHtmlContents()
+                // Lean 4 v0.0.244 exposes the snapshot on the panel's RPC API.
+                return provider.webviewPanel?.api?.getInfoviewHtml?.()
+            })
             .then(
                 html => finish(cursorIsRunning(html)),
                 () => finish(false),
